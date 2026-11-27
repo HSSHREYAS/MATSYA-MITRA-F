@@ -2,19 +2,28 @@ name: MatsyaMitra iOS Cloud Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - 'src/**'
+      - 'ios/**'
+      - 'App.tsx'
+      - 'package.json'
+      - '.github/workflows/build-ios.yml'
 
 jobs:
   build-ios:
-    name: Build iOS (macOS Cloud Runner)
+    name: Build iOS IPA (macOS Cloud Runner)
     runs-on: macos-14
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install Node Dependencies
@@ -30,14 +39,30 @@ jobs:
         run: |
           pod install --repo-update
 
-      - name: Compile iOS Project
+      - name: Build Unsigned iOS App (iphoneos Release)
         working-directory: ios
         run: |
           xcodebuild -workspace MatsyaMitra.xcworkspace \
                      -scheme MatsyaMitra \
                      -configuration Release \
-                     -sdk iphonesimulator \
+                     -sdk iphoneos \
+                     -derivedDataPath build \
                      CODE_SIGN_IDENTITY="" \
                      CODE_SIGNING_REQUIRED=NO \
                      CODE_SIGNING_ALLOWED=NO \
-                     build
+                     clean build
+
+      - name: Package Unsigned .ipa
+        working-directory: ios/build/Build/Products/Release-iphoneos
+        run: |
+          mkdir -p Payload
+          cp -r MatsyaMitra.app Payload/
+          zip -r MatsyaMitra-v1.0-ios.ipa Payload
+          ls -lh MatsyaMitra-v1.0-ios.ipa
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MatsyaMitra-v1.0-ios-ipa
+          path: ios/build/Build/Products/Release-iphoneos/MatsyaMitra-v1.0-ios.ipa
+          retention-days: 30
